@@ -13,7 +13,8 @@
 # limitations under the License.
 
 
-from dataclasses import dataclass
+import typing as t
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum, auto
 
@@ -22,6 +23,53 @@ from enum import Enum, auto
 class ToshibaAcDeviceEnergyConsumption:
     energy_wh: float
     since: datetime
+
+
+# Heartbeat values the unit uses for "no data", e.g. while the outdoor unit is
+# idle. Temperatures are signed bytes, everything else unsigned.
+HEARTBEAT_NO_DATA_SIGNED = (127, -128)
+HEARTBEAT_NO_DATA_UNSIGNED = (254, 255)
+
+
+def _heartbeat_value(hb_data: t.Mapping[str, int], key: str) -> t.Optional[int]:
+    value = hb_data.get(key)
+    if value is None:
+        return None
+    no_data = HEARTBEAT_NO_DATA_SIGNED if "Temp" in key else HEARTBEAT_NO_DATA_UNSIGNED
+    return None if value in no_data else value
+
+
+@dataclass(frozen=True)
+class ToshibaAcHeartbeat:
+    """Latest decoded CMD_HEARTBEAT of one indoor unit.
+
+    The cloud sends one heartbeat per indoor unit roughly every 15 minutes.
+    Fields are None when the key was missing, malformed or reported "no data".
+    The meaning of the values is reverse engineered: compressor_current is the
+    raw cduIac value and its unit is unknown.
+    """
+
+    received_at: datetime
+    indoor_fan_rpm: t.Optional[int] = None
+    indoor_coil_temperature: t.Optional[int] = None
+    compressor_frequency: t.Optional[int] = None
+    compressor_current: t.Optional[int] = None
+    discharge_temperature: t.Optional[int] = None
+    # Every decoded key of the heartbeat, sentinels included, e.g.
+    # {"iTemp": 22, "fcuFanRpm": 80, "cduCompHz": 107, ...}.
+    raw: t.Mapping[str, int] = field(default_factory=dict, hash=False)
+
+    @classmethod
+    def from_hbt_data(cls, hb_data: t.Mapping[str, int], received_at: datetime) -> "ToshibaAcHeartbeat":
+        return cls(
+            received_at=received_at,
+            indoor_fan_rpm=_heartbeat_value(hb_data, "fcuFanRpm"),
+            indoor_coil_temperature=_heartbeat_value(hb_data, "fcuTcTemp"),
+            compressor_frequency=_heartbeat_value(hb_data, "cduCompHz"),
+            compressor_current=_heartbeat_value(hb_data, "cduIac"),
+            discharge_temperature=_heartbeat_value(hb_data, "cduTdTemp"),
+            raw=dict(hb_data),
+        )
 
 
 class ToshibaAcStatus(Enum):
