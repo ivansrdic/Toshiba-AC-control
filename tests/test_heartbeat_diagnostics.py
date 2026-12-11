@@ -17,7 +17,7 @@ HBT_RUNNING = {
     "oTemp": "00",  # 0
     "fcuTcTemp": "29",  # 41
     "fcuTcjTemp": "29",  # 41
-    "fcuFanRpm": "50",  # 80
+    "fcuFanRpm": "50",  # 80 -> 800 rpm
     "cduTdTemp": "44",  # 68
     "cduTsTemp": "fd",  # -3
     "cduTeTemp": "fd",  # -3
@@ -103,7 +103,7 @@ class HeartbeatDiagnosticsTest(unittest.TestCase):
         self._heartbeat(HBT_RUNNING)
         hbt = self.device.ac_heartbeat
         assert hbt is not None
-        self.assertEqual(hbt.indoor_fan_rpm, 80)
+        self.assertEqual(hbt.indoor_fan_rpm, 800)
         self.assertEqual(hbt.indoor_coil_temperature, 41)
         self.assertEqual(hbt.compressor_frequency, 107)
         self.assertEqual(hbt.compressor_current, 74)
@@ -117,6 +117,8 @@ class HeartbeatDiagnosticsTest(unittest.TestCase):
         assert hbt is not None
         self.assertEqual(hbt.raw["cduTsTemp"], -3)
         self.assertEqual(hbt.raw["fcuTcjTemp"], 41)
+        # The fan speed is scaled to rpm, the raw mapping keeps the reported value.
+        self.assertEqual(hbt.raw["fcuFanRpm"], 80)
         self.assertEqual(set(hbt.raw), set(HBT_RUNNING))
 
     def test_stuck_unit_reports_zeros(self) -> None:
@@ -169,7 +171,7 @@ class HeartbeatDiagnosticsTest(unittest.TestCase):
         hbt = self.device.ac_heartbeat
         assert hbt is not None
         self.assertEqual(hbt.compressor_frequency, 253)
-        self.assertEqual(hbt.indoor_fan_rpm, 253)
+        self.assertEqual(hbt.indoor_fan_rpm, 2530)
 
     def test_malformed_value_only_drops_that_field(self) -> None:
         payload = dict(HBT_RUNNING, cduCompHz="", cduIac="zz", fcuFanRpm="0102")
