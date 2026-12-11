@@ -151,13 +151,25 @@ class HeartbeatDiagnosticsTest(unittest.TestCase):
         self.assertIsNone(hbt.discharge_temperature)
         self.assertIsNone(hbt.indoor_coil_temperature)
 
-    def test_near_sentinel_values_are_reported_as_is(self) -> None:
-        # cduTeTemp was seen at 126 mid-run; only 127/-128 and 254/255 mean "no data".
-        self._heartbeat({"cduTdTemp": "7e", "cduCompHz": "fd"})
+    def test_temperatures_use_the_ac_temperature_encoding(self) -> None:
+        # Like iTemp/oTemp: raw 126 means -1 °C (seen in cduTsTemp/cduTeTemp
+        # while the compressor runs at 0 °C outside) and 0xff means no data.
+        self._heartbeat({"cduTdTemp": "7e", "fcuTcTemp": "ff", "cduTsTemp": "7e"})
         hbt = self.device.ac_heartbeat
         assert hbt is not None
-        self.assertEqual(hbt.discharge_temperature, 126)
+        self.assertEqual(hbt.discharge_temperature, -1)
+        self.assertIsNone(hbt.indoor_coil_temperature)
+        # The raw mapping keeps the values as received.
+        self.assertEqual(hbt.raw["cduTsTemp"], 126)
+        self.assertEqual(hbt.raw["fcuTcTemp"], -1)
+
+    def test_near_sentinel_unsigned_values_are_reported_as_is(self) -> None:
+        # Only 254/255 mean "no data" in unsigned fields.
+        self._heartbeat({"cduCompHz": "fd", "fcuFanRpm": "fd"})
+        hbt = self.device.ac_heartbeat
+        assert hbt is not None
         self.assertEqual(hbt.compressor_frequency, 253)
+        self.assertEqual(hbt.indoor_fan_rpm, 253)
 
     def test_malformed_value_only_drops_that_field(self) -> None:
         payload = dict(HBT_RUNNING, cduCompHz="", cduIac="zz", fcuFanRpm="0102")

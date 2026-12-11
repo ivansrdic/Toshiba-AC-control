@@ -25,9 +25,9 @@ class ToshibaAcDeviceEnergyConsumption:
     since: datetime
 
 
-# Heartbeat values the unit uses for "no data", e.g. while the outdoor unit is
-# idle. Temperatures are signed bytes, everything else unsigned.
-HEARTBEAT_NO_DATA_SIGNED = (127, -128)
+# Heartbeat values the unit uses for "no data" in unsigned fields, e.g. while
+# the outdoor unit is idle. Temperatures are signed bytes and are decoded like
+# iTemp/oTemp, see _heartbeat_value.
 HEARTBEAT_NO_DATA_UNSIGNED = (254, 255)
 
 
@@ -35,8 +35,14 @@ def _heartbeat_value(hb_data: t.Mapping[str, int], key: str) -> t.Optional[int]:
     value = hb_data.get(key)
     if value is None:
         return None
-    no_data = HEARTBEAT_NO_DATA_SIGNED if "Temp" in key else HEARTBEAT_NO_DATA_UNSIGNED
-    return None if value in no_data else value
+    if "Temp" in key:
+        # Same encoding as iTemp/oTemp: 126 means -1 °C; 127, -128 and 0xff
+        # (-1 as a signed byte) mean "no data". Imported here because fcu_state
+        # imports this module.
+        from toshiba_ac_community.device.fcu_state import ToshibaAcFcuState
+
+        return ToshibaAcFcuState.AcTemperature.from_raw(value)
+    return None if value in HEARTBEAT_NO_DATA_UNSIGNED else value
 
 
 @dataclass(frozen=True)
